@@ -1,0 +1,19 @@
+# Pseudocode for PP-RB algorithm phase II (Hooten et al. 2021)
+# For estimating across-site priors from which site-level params are drawn
+# and updating site-level params in context of all sites
+
+# Sample parameter (repro) values from posteror distribution from phase I (single-site models)
+repro[site] ~ dpois(lambda[site]) 
+# lambda[site] acting as "observation" from previous step
+
+# Define prior for site-level lambdas
+lambda[site] ~ dgamma(s,r)
+
+E(lambda[1:n]) = s/r # where n = number of sites
+Var(lambda[1:n]) = s/r^2
+
+# Shape and rate will be further defined using uninformative priors (1st model iteration)
+# or informative based on previous model iteration
+s ~ dgamma(s.pr[1], s.pr[2])
+r ~ dgamma(r.pr[1], r.pr[2])
+# I'm actually not sure if NIMBLE will let me make s & r both stochastic and deterministic...
