@@ -6,6 +6,7 @@
 ######################################################
 
 # Load packages ------------------
+library(mclm)
 library(tidyverse)
 library(lubridate)
 library(nimble)
@@ -16,7 +17,7 @@ library(MetBrewer)
 library(NatParksPalettes)
 library(sf)
 library(broom)
-library(ggsflabel)
+# library(ggsflabel)
 
 dir.out <- "./out/"
 dir.analysis <- "./analysis/"
@@ -1570,6 +1571,152 @@ lon.betas.singlesite <- ggplot(data=coefs.loc %>% filter(spatial == "lon.p" |spa
 # save_gg("lon_betas_singlesite.jpeg", lon.betas.singlesite, dir.plot,
 #         width = 10, height = 8)
 
+# Betas pre- and post-PPRB updates -----------------
+out.files <- list.files(dir.out, recursive = T)
+out.files <- out.files[str_detect(out.files, "parameterSamples|coefs_updated")] 
+out.files <- out.files[!str_detect(out.files, "PlotLevel")]
+
+# get site names
+iscap.sites <- str_remove(read_txt("./Data/ix_sites.txt"), "\\*")
+iscap.sites <- data.frame(siteID=iscap.sites, siteno = 1:length(iscap.sites))
+
+ambly.sites <- str_remove(read_txt("./Data/am_sites.txt"), "\\*")
+ambly.sites <- data.frame(siteID=ambly.sites, siteno = 1:length(ambly.sites))
+
+coef.vals <- tibble()
+
+for(i in 1:length(out.files)){
+  start.date <- str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+")
+  sp <- str_extract(out.files[i], pattern = "[A-z]+_[A-z]+")
+  step <- str_extract(out.files[i], pattern = "[0-9]\\/(.*?).csv", group = 1)
+
+  if(step == "coefs_updated"){
+    wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>% 
+      mutate(start.date=start.date, species = sp, step = step) %>%
+      rename("node"="coef", "siteno"="site") %>%
+      group_by(node, siteno, species, step, start.date) %>%
+      summarise(mean = mean(value,na.rm=T), lo = quantile(value, 0.025,na.rm=T),
+                hi = quantile(value, 0.975,na.rm=T)) %>%
+      ungroup() %>%
+      suppressMessages()
+    
+    if(sp == "Amblyomma_americanum"){
+      wee.tab <- wee.tab %>%
+        left_join(ambly.sites, by = c("siteno")) %>%
+        select(-siteno)
+    } else{
+      wee.tab <- wee.tab %>%
+        left_join(iscap.sites, by = c("siteno")) %>%
+        select(-siteno)
+    }
+  } else {
+    wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>% 
+      mutate(start.date=start.date, species = sp, step = step) %>%
+      group_by(node, siteID, species, step, start.date) %>%
+      summarise(mean = mean(value,na.rm=T), lo = quantile(value, 0.025,na.rm=T),
+                hi = quantile(value, 0.975,na.rm=T)) %>%
+      ungroup() %>%
+      suppressMessages()
+  }
+  
+  coef.vals <- bind_rows(coef.vals, wee.tab)
+}
+
+# filter intercepts because they don't really vary anyway
+coef.vals <- coef.vals %>%
+  filter(!(node %in% c("phi.l.mu", "phi.n.mu", "phi.a.mu", "theta.ln", 
+                       "theta.na", "repro"))) %>%
+  filter(!str_detect(node, "gam3|sig"))
+
+# Amblys
+ambly.vals <- coef.vals %>%
+  filter(species == "Amblyomma_americanum")
+
+test <- ambly.vals %>%
+  filter(node == "beta[1]")
+
+ggplot(data = test, aes(x = start.date, y = mean, color = step))+
+  geom_point(position=position_dodge(width=0.75))+
+  geom_errorbar(aes(ymin = lo, ymax = hi),position=position_dodge(width=0.5))+
+  facet_wrap(~siteID)
+
+# Cross-site parameters -----------------------
+out.files <- list.files(dir.out, recursive = T)
+out.files <- out.files[str_detect(out.files, "comm_params")] 
+
+# extract cross-site mean and precision
+comm.parms <- tibble()
+
+for(i in 1:length(out.files)){
+  start.date <- str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+")
+  sp <- str_extract(out.files[i], pattern = "[A-z]+_[A-z]+")
+  
+  wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>% 
+    mutate(start.date=start.date, species = sp) %>%
+    filter(param %in% c("mu", "tau")) %>%
+    suppressMessages()
+  
+  comm.parms <- bind_rows(comm.parms, wee.tab)
+}
+
+ambly.parms <- comm.parms %>%
+  filter(!str_detect(coef, "gam4")) %>%
+  filter(param == "mu", species == "Amblyomma_americanum") %>%
+  mutate(start.date = as.Date(start.date, format = "%Y-%m-%d")) %>%
+  group_by(coef, start.date) %>%
+  summarise(mean = mean(value), lo = quantile(value, 0.975),
+            hi = quantile(value, 0.025))
+
+ggplot(data = ambly.parms, aes (x = start.date, y = mean, color = coef))+
+  geom_point() +
+  geom_errorbar(aes(ymin = lo, ymax = hi))+
+  facet_wrap(~coef)
+
+# PPRB hyperparameters --------------------------
+out.files <- list.files(dir.out, recursive = T)
+out.files <- out.files[str_detect(out.files, "comm_params")]
+
+# Extract q and r
+hyp.parms <- tibble()
+
+for(i in 1:length(out.files)){
+  start.date <- str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+")
+  sp <- str_extract(out.files[i], pattern = "[A-z]+_[A-z]+")
+
+  wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>% 
+    mutate(start.date=start.date, species = sp) %>%
+    filter(param %in% c("q", "r")) %>%
+    suppressMessages()
+  
+  hyp.parms <- bind_rows(hyp.parms, wee.tab)
+}
+
+# Amblyomma
+ambly.parms <- hyp.parms %>%
+  filter(param == "q", species == "Amblyomma_americanum") %>%
+  mutate(start.date = as.Date(start.date, format = "%Y-%m-%d")) %>%
+  group_by(coef, start.date) %>%
+  summarise(mean = mean(value), lo = quantile(value, 0.975),
+         hi = quantile(value, 0.025))
+
+ggplot(data = ambly.parms, aes (x = start.date, y = mean, color = coef))+
+  geom_point() +
+  geom_errorbar(aes(ymin = lo, ymax = hi))+
+  facet_wrap(~coef)
+
+# Iscap
+ix.parms <- hyp.parms %>%
+  filter(param == "q", species == "Ixodes_scapularis") %>%
+  mutate(start.date = as.Date(start.date, format = "%Y-%m-%d")) %>%
+  group_by(coef, start.date) %>%
+  summarise(mean = mean(value), lo = quantile(value, 0.975),
+            hi = quantile(value, 0.025))
+
+ggplot(data = ix.parms, aes (x = start.date, y = mean, color = coef))+
+  geom_point() +
+  geom_errorbar(aes(ymin = lo, ymax = hi))+
+  facet_wrap(~coef)
+
 # Model intercepts: hierarchical ------------------
 # Get files
 out.files <- list.files(dir.out, recursive = T)
@@ -1751,319 +1898,3 @@ aa.map <- ggplot(data = betas.loc %>% filter(species == "Amblyomma_americanum"))
 
 # save_gg("ix_map.jpeg", ix.map, dir.plot, width = 10, height = 8)
 # save_gg("aa_map.jpeg", aa.map, dir.plot, width = 10, height = 8)
-
-# Betas over time ----------------
-# Get files
-out.files <- list.files(dir.out, recursive = T)
-out.files <- out.files[str_detect(out.files, "betaQuant")]
-
-# Omit pre-2018 results
-years <- year(as.Date(str_extract(out.files, pattern = "\\d+-\\d+-\\d+"),
-                      format = "%Y-%m-%d"))
-# out.files <- out.files[which(years >= 2018)]
-out.files <- out.files[which(years >= 2017)]
-
-# Get coefficients
-betas <- tibble()
-for(i in 1:length(out.files)){
-  start <- str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+")
-  wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>%
-    mutate(start.date = as.Date(start, format = "%Y-%m-%d")) %>%
-    suppressMessages()
-  
-  betas <- bind_rows(betas, wee.tab)
-}
-
-aa.time <- betas %>%
-  filter(species == "Amblyomma_americanum") %>%
-  group_by(node, siteID, start.date) %>%
-  summarise(mean = mean(mean), variance = mean(variance))
-
-ix.time <- betas %>%
-  filter(species == "Ixodes_scapularis") %>%
-  group_by(node, siteID, start.date) %>%
-  summarise(mean = mean(mean), variance = mean(variance))
-
-ggplot(data = aa.time, aes(x = start.date, y = mean, color = siteID))+
-  geom_line()+
-  facet_wrap(~node)
-
-ggplot(data = ix.time, aes(x = start.date, y = mean, color = siteID))+
-  geom_line()+
-  facet_wrap(~node)
-
-# Beta posteriors ----------------
-# Get files
-out.files <- list.files(dir.out, recursive = T)
-out.files <- out.files[str_detect(out.files, "beta.csv")]
-
-# Omit pre-2018 results
-years <- year(as.Date(str_extract(out.files, pattern = "\\d+-\\d+-\\d+"),
-                      format = "%Y-%m-%d"))
-out.files <- out.files[which(years >= 2018)]
-
-# Get coefficients
-betas <- tibble()
-for(i in seq_along(out.files)){
-  wee.tab <- read_csv(file.path(dir.out, out.files[i])) %>%
-    suppressMessages()
-  
-  if(ncol(wee.tab) != 3){next}
-  
-  wee.tab <- wee.tab %>%
-    group_by(siteID, node) %>%
-    mutate(model = case_when(str_detect(out.files[i], "Mice")==T ~ "WeatherMice",
-                             TRUE ~ "Weather",),
-           iter = i,
-           species = case_when(str_detect(out.files[i], "Ixodes") ~ "I. scapularis",
-                               TRUE ~ "A. americanum")) %>%
-    suppressMessages()
-  
-  betas <- bind_rows(betas, wee.tab)
-}
-
-combos <- betas %>%
-  ungroup() %>%
-  select(site, species, node) %>%
-  distinct()
-
-# Quick glance at some histograms
-for(i in 1:5){
-  randrow <- sample(1:nrow(combos), size = 1)
-  
-  smol <- betas %>%
-    filter(node == combos$node[randrow], species == combos$species[randrow], 
-           site == combos$site[randrow])
-  
-  print(paste(combos$site[randrow], combos$species[randrow],
-        combos$node[randrow], sep = ", "))
-  hist(smol$value)
-}
-
-# Better figures
-combos.site <- combos %>%
-  select(species, node) %>%
-  distinct()
-
-for(i in 1:nrow(combos.site)){
-  smol <- betas %>%
-    filter(str_detect(model, "WeatherMice") == T,
-           species == combos.site$species[i],
-           node == combos.site$node[i]) %>%
-    mutate(node = case_when(node == 'beta1' ~ 'MaxTempLarvalSurvival',
-                            node == 'beta2' ~ 'MaxRHLarvalSurvival',
-                            node == 'beta3' ~ 'MinRHLarvalSurvival',
-                            node == 'beta4' ~ 'PrecipLarvalSurvival',
-                            node == 'beta5' ~ 'MaxTempNymphSurvival',
-                            node == 'beta6' ~ 'MaxRHNymphSurvival',
-                            node == 'beta7' ~ 'MinRHNymphSurvival',
-                            node == 'beta8' ~ 'PrecipNymphSurvival',
-                            node == 'beta9' ~ 'MaxTempAdultSurvival',
-                            node == 'beta10' ~ 'MaxRHAdultSurvival',
-                            node == 'beta11' ~ 'MinRHAdultSurvival',
-                            node == 'beta12' ~ 'PrecipAdultSurvival',
-                            node == 'beta13' ~ 'MiceLarvaToNymph',
-                            node == 'beta14' ~ 'MiceNymphToAdult')) %>%
-    suppressMessages()
-  
-  hist <- ggplot(data = smol, aes(x = value, fill = site))+
-    geom_density(alpha = 0.3)+
-    scale_fill_viridis_d()+
-    labs(x = unique(smol$node), y = "Density")+
-    theme_bw(base_size=12)+
-    theme(panel.grid=element_blank())
-  
-  save_gg(path = paste(dir.plot, "beta_hists/"), gg = hist,
-          dest = paste(unique(smol$node), unique(str_replace(smol$species, ". ", "_")),
-                       sep = "_"))
-}
-
-# Look at deviance params -----------------
-# Get files
-out.files <- list.files(dir.out, recursive = T)
-out.files <- out.files[str_detect(out.files, "dev")]
-
-# Omit pre-2018 results
-years <- year(as.Date(str_extract(out.files, pattern = "\\d+-\\d+-\\d+"),
-                      format = "%Y-%m-%d"))
-out.files <- out.files[which(years < 2020)]
-out.files <- out.files[which(str_detect(out.files, "Amblyomma"))]
-out.files <- out.files[which(str_detect(out.files, "Mice"))]
-
-dev.parms <- tibble()
-
-for(i in 1:length(out.files)){
-  start.date <- as.Date(str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+"),
-                        format = "%Y-%m-%d")
-  
-  test <- read_csv(file.path(dir.out, out.files[i])) %>%
-    group_by(siteID, node) %>%
-    summarise(mean = mean(value), sd = sd(value), 
-              min95 = quantile(value,0.025), max95 = quantile(value,0.975)) %>%
-    mutate(start.date=start.date) %>%
-    suppressMessages()
-  
-  dev.parms <- bind_rows(dev.parms, test)
-}
-
-# summary of deviance
-dev.summary <- dev.parms %>%
-  group_by(siteID, node) %>%
-  summarise(mean = mean(mean), sd = mean(sd), 
-            min95 = mean(min95), max95 = mean(max95)) %>%
-  suppressMessages()
-
-dev.inters <- dev.summary %>%
-  filter(str_detect(node, "beta", negate = T))
-
-dev.betas <- dev.summary %>%
-  filter(str_detect(node, "beta"))
-
-ggplot(data = dev.inters, aes(x = mean, y = siteID))+
-  geom_point()+
-  geom_errorbar(aes(xmin = min95, xmax = max95))+
-  facet_wrap(~node)
-
-ggplot(data = dev.betas, aes(x = mean, y = siteID))+
-  geom_point()+
-  geom_errorbar(aes(xmin = min95, xmax = max95))+
-  facet_wrap(~node)
-
-# changes over time
-devlist <- list()
-for(i in 1:length(unique(dev.parms$node))){
-  one.node <- filter(dev.parms, node == unique(dev.parms$node)[i])
-  
-  devlist[[i]] <- ggplot(data = one.node, aes(x = start.date, y = mean, 
-                                              color = siteID))+
-    geom_point()+
-    geom_line()+
-    # geom_errorbar(aes(ymin = min95, ymax = max95))+
-    labs(title = unique(one.node$node))+
-    scale_fill_viridis_d()+
-    theme_bw()
-}
-
-devlist <- list()
-for(i in 1:length(unique(dev.parms$node))){
-  one.node <- filter(dev.parms, node == unique(dev.parms$node)[i])
-  
-  devlist[[i]] <- ggplot(data = one.node, aes(x = start.date, y = sd, 
-                                              color = siteID))+
-    geom_point()+
-    geom_line()+
-    # geom_errorbar(aes(ymin = min95, ymax = max95))+
-    labs(title = unique(one.node$node))+
-    scale_fill_viridis_d()+
-    theme_bw()
-}
-
-# Look at shrinkage ------------
-# Get files
-out.files <- list.files(dir.out, recursive = T)
-out.files <- out.files[str_detect(out.files, "shrink")]
-
-# Omit pre-2018 results
-years <- year(as.Date(str_extract(out.files, pattern = "\\d+-\\d+-\\d+"),
-                      format = "%Y-%m-%d"))
-out.files <- out.files[which( years < 2020)]
-out.files <- out.files[which(str_detect(out.files, "Amblyomma"))]
-out.files <- out.files[which(str_detect(out.files, "Mice"))]
-
-shrink.parms <- tibble()
-for(i in 1:length(out.files)){
-  start.date <- as.Date(str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+"),
-                        format = "%Y-%m-%d")
-  
-  test <- read_csv(file.path(dir.out, out.files[i])) %>%
-    suppressMessages()
-  
-  if(colnames(test)[1] != "node"){
-    colnames(test) <- c("value", "node")
-  }
-  
-  test <- test %>%
-    group_by(node) %>%
-    mutate(case_when(value < 1e-5 & value > -1e-5 ~ 0,
-                     TRUE ~ value)) %>% 
-    summarise(mean = mean(value), sd = sd(value), 
-              min95 = quantile(value,0.025), max95 = quantile(value,0.975)) %>%
-    mutate(start.date=start.date) %>%
-    suppressMessages()
-  
-  shrink.parms <- bind_rows(shrink.parms, test)
-}
-
-ggplot(data = shrink.parms, aes(x = start.date, y = mean,
-                                color = node))+
-  geom_point()+
-  geom_line()
-
-ggplot(data = shrink.parms, aes(x = start.date, y = sd,
-                                color = node))+
-  geom_point()+
-  geom_line()
-       
-shrink.summary <- shrink.parms %>%
-  group_by(node) %>%
-  mutate(mean = mean(mean), sd = mean(sd), max95=mean(max95),
-         min95=mean(min95))
-
-ggplot(data = shrink.summary, aes(x = mean, y = node)) +
-  geom_point()+
-  geom_errorbar(aes(xmin = min95, xmax = max95))
-
-# Precisions for model coefficients/intercepts ---------
-out.files <- list.files(dir.out, recursive = T)
-out.files <- out.files[str_detect(out.files, "tau")]
-
-# Omit pre-2018 results
-years <- year(as.Date(str_extract(out.files, pattern = "\\d+-\\d+-\\d+"),
-                      format = "%Y-%m-%d"))
-out.files <- out.files[which(years < 2020)]
-out.files <- out.files[which(str_detect(out.files, "Amblyomma"))]
-out.files <- out.files[which(str_detect(out.files, "Mice"))]
-
-tau.parms <- tibble()
-for(i in 1:length(out.files)){
-  start.date <- as.Date(str_extract(out.files[i], pattern = "\\d+-\\d+-\\d+"),
-                        format = "%Y-%m-%d")
-  
-  test <- read_csv(file.path(dir.out, out.files[i])) %>%
-    suppressMessages()
-  
-  if(colnames(test)[1] != "node"){
-    colnames(test) <- c("value", "node")
-  }
-  
-  test <- test %>%
-    group_by(node) %>%
-    mutate(case_when(value < 1e-5 & value > -1e-5 ~ 0,
-                     TRUE ~ value)) %>% 
-    summarise(mean = mean(value), sd = sd(value), 
-              min95 = quantile(value,0.025), max95 = quantile(value,0.975)) %>%
-    mutate(start.date=start.date) %>%
-    suppressMessages()
-  
-  tau.parms <- bind_rows(tau.parms, test)
-}
-
-ggplot(data = tau.parms, aes(x = start.date, y = mean,
-                                color = node))+
-  geom_point()+
-  geom_line()
-
-ggplot(data = tau.parms, aes(x = start.date, y = sd,
-                                color = node))+
-  geom_point()+
-  geom_line()
-
-tau.summary <- tau.parms %>%
-  group_by(node) %>%
-  mutate(mean = mean(mean), sd = mean(sd), max95=mean(max95),
-         min95=mean(min95))
-
-ggplot(data = tau.summary, aes(x = mean, y = node)) +
-  geom_point()+
-  geom_errorbar(aes(xmin = min95, xmax = max95))
-

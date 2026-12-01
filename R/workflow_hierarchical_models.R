@@ -116,26 +116,22 @@ data.latent <- df.latent %>%
 		statistic == "conf_50",
 		month(DATE) == month.get
 	) %>%
-  mutate(value = case_when(value == 0 ~ 1e-10,
-                           TRUE ~ value)) %>%
 	group_by(lifeStage) %>%
-  summarise(shape=fitdist(value, distr='gamma')[[1]][1], 
-            rate=fitdist(value, distr='gamma')[[1]][2]) %>%
-  suppressWarnings() %>%
-  pivot_wider(names_from = lifeStage, values_from = c(shape,rate))
+  summarise(mu = mean(value), prec = 1 / var(value)) %>%
+  pivot_wider(names_from = lifeStage, values_from = c(mu, prec))
 
 IC <- tibble(
-	shape = c(
-		pull(data.latent, shape_larvae),
-		pull(data.latent, shape_dormant),
-		pull(data.latent, shape_nymphs),
-		pull(data.latent, shape_adults)
+	mu = c(
+		pull(data.latent, mu_larvae),
+		pull(data.latent, mu_dormant),
+		pull(data.latent, mu_nymphs),
+		pull(data.latent, mu_adults)
 	),
-	rate = c(
-		pull(data.latent, rate_larvae),
-		pull(data.latent, rate_dormant),
-		pull(data.latent, rate_nymphs),
-		pull(data.latent, rate_adults)
+	prec = c(
+		pull(data.latent, prec_larvae),
+		pull(data.latent, prec_dormant),
+		pull(data.latent, prec_nymphs),
+		pull(data.latent, prec_adults)
 	)
 ) %>%
 	as.matrix()
@@ -1015,7 +1011,7 @@ for (t in t:start.drags) {
 
 	rm(all.chains)
 
-	# Test MCMC convergence with Gelman-Rubin statistic FIX ------------
+	# Test MCMC convergence with Gelman-Rubin statistic ------------
 	if(year(fx.start.date)>=2018){
 	  message("Checking convergence...")
 	  nodes <- names(saved.params)
@@ -1114,16 +1110,16 @@ for (t in t:start.drags) {
 	  q.pr <- last.dist %>%
 	    filter(param == "q") %>%
 	    group_by(coef) %>%
-	    summarise(alpha = fitdist(value, 'gamma')$estimate[1],
-	              beta = fitdist(value, 'gamma')$estimate[2]) %>%
+	    summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
+	              beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
 	    select(-coef) %>%
 	    as.matrix()
 	  
 	  r.pr <- last.dist %>%
 	    filter(param == "r") %>%
 	    group_by(coef) %>%
-	    summarise(alpha = fitdist(value, 'gamma')$estimate[1],
-	              beta = fitdist(value, 'gamma')$estimate[2]) %>%
+	    summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
+	              beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
 	    select(-coef) %>%
 	    as.matrix()
 	}
@@ -1207,7 +1203,7 @@ for (t in t:start.drags) {
 	# bind lists
 	comm.df <- do.call(rbind, comm.chains)
 	
-	# Check convergence TO DO ---------------
+	# Check convergence -----------------------
 	if(year(fx.start.date)>=2018){
 	  message("Checking convergence...")
 	  nodes <- colnames(comm.df)
@@ -1248,7 +1244,7 @@ for (t in t:start.drags) {
 	  pivot_longer(cols = everything(), names_to = "node", values_to = "value") %>%
 	  mutate(coef = str_extract(node, "[0-9]+"),
 	         param = str_extract(node, "([a-z]+)\\[", group = 1)) %>%
-	  left_join(param.names, by = c("coef")) %>%
+	  left_join(param.names, by = c("coef")) %>% 
 	  select(-c(node, coef)) %>%
 	  rename("coef" = "name")
 	

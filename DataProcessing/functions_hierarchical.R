@@ -455,9 +455,7 @@ score <- function(df.pred.obs, nmcmc) {
 			ls.predicted <- ls.subset %>%
 				select(time, forecast) %>%
 				group_by(time) %>%
-				mutate(iter = 1:nmcmc) %>%
 				pivot_wider(names_from = time, values_from = forecast) %>%
-				select(-iter) %>%
 				as.matrix() %>%
 				t()
 
