@@ -504,7 +504,6 @@ score <- function(df.pred.obs, nmcmc) {
 #'
 #' @param fx.df the forecast dataframe from run_transfer_nimble.R
 #' @param observations dataframe of observations from the NEON site
-#' @param site.df names and ID numbers for each site
 #' @param fx.dates vector of dates for the forecast
 #' @param model the model used for the forecast
 #' @param horizon temporal extent of the forecast
@@ -514,7 +513,6 @@ score <- function(df.pred.obs, nmcmc) {
 transfer_analysis <- function(
 	fx.df,
 	observations,
-	site.df,
 	fx.dates,
 	horizon,
 	model,
@@ -522,7 +520,7 @@ transfer_analysis <- function(
 	out.dir
 ) {
   # Total number of mcmc iterations
-	nmcmc <- nrow(fx.df$saved.params)/(nrow(site.df))
+	nmcmc <- nrow(fx.df$saved.params)/length(sites)
 	
 	# Create life stage table
 	ls.tb <- tibble(
@@ -546,16 +544,14 @@ transfer_analysis <- function(
 	
 	states <- states %>%
 	  ungroup() %>%
-	  pivot_longer(cols = -site, names_to = "node", 
+	  pivot_longer(cols = -siteID, names_to = "node", 
 	               values_to = "value") %>%
 	  mutate(stage=str_extract(node, pattern="\\[([0-9]),", group=1),
 	         day = str_extract(node, pattern=", ([0-9]+)\\]", group=1)) %>%
 	  select(-node) %>%
 	  left_join(ls.tb, by = c("stage"="ls.chr")) %>%
 	  left_join(time.tb, by = c("day"="time.chr")) %>%
-	  select(-c(stage, day)) %>%
-	  left_join(site.df, by=c("site"="siteno")) %>%
-	  select(-site)
+	  select(-c(stage, day)) 
 
 	# Clean up observation data
 	data.site <- observations %>%
@@ -603,7 +599,7 @@ transfer_analysis <- function(
 			upper95 = quantile(forecast, 0.975, na.rm=T),
 			variance = var(forecast, na.rm=T)
 		)
-
+  
 	if(min(year(fx.dates))>=2018){
 	  scores <- score(fx.data, nmcmc) %>%
 		  mutate(siteID = str_extract(.$plotID, "[A-Z]+"), 
@@ -619,10 +615,8 @@ transfer_analysis <- function(
 
 	param.list <- fx.df$saved.params %>%
 	  ungroup() %>%
-	  pivot_longer(cols = -site, names_to = "node",
-	               values_to = "value") %>%
-	  left_join(site.df, by=c("site"="siteno")) %>%
-	  select(-site)
+	  pivot_longer(cols = -siteID, names_to = "node",
+	               values_to = "value")
 	
 	param.quant <- param.list %>%
 	  group_by(node, siteID) %>%

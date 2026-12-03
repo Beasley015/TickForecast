@@ -423,8 +423,8 @@ t = 1
 # Define directories
 dir.base <- file.path(
   dir.out,
-  species.job,
-  model.job
+  model.job,
+  species.job
 )
 
 dir.save <- file.path(dir.base)
@@ -999,15 +999,22 @@ for (t in t:start.drags) {
 	
 	# data frame with saved params
 	saved.params <- lapply(all.chains, site.parms, latent = F)
-	saved.params <- do.call(bind_rows, saved.params) #%>%
-	  # group_by(site) %>%
-	  # mutate(niter = n())
+	saved.params <- do.call(bind_rows, saved.params) 
 	
 	# Frame with est. latent states
 	latent.states <- lapply(all.chains, site.parms, latent = T)
-	latent.states <- do.call(bind_rows, latent.states) #%>%
-	  # group_by(site) %>%
-	  # mutate(niter = n())
+	latent.states <- do.call(bind_rows, latent.states) 
+	
+	# Change to site names
+	site.mat <- data.frame(siteID=sites, siteno = 1:length(sites))
+	
+	saved.params <- saved.params %>%
+	  left_join(site.mat, by = c("site"="siteno")) %>%
+	  select(-site)
+	
+	latent.states <- latent.states %>%
+	  left_join(site.mat, by = c("site"="siteno")) %>%
+	  select(-site)
 
 	rm(all.chains)
 
@@ -1040,8 +1047,8 @@ for (t in t:start.drags) {
 	}
   
 	# Thin the chains ---------------
-	if(nrow(latent.states) > 5000){
-	  draws <- round(seq.int(1, nrow(latent.states), length.out = 5000))
+	if(nrow(latent.states) > 5000*length(sites)){
+	  draws <- round(seq.int(1, nrow(latent.states), length.out = 5000*length(sites)))
 	} else {
 	  draws <- seq_len(nrow(latent.states))
 	}
@@ -1057,7 +1064,6 @@ for (t in t:start.drags) {
 	transfer_analysis(
 	  fx.df = list(latent.states=latent.states, saved.params=saved.params),
 		observations = neon.job,
-		site.df = data.frame(siteID=sites, siteno = 1:length(sites)),
 		fx.dates = fx.sequence,
 		model = model.job,
 		horizon = horizon,
@@ -1065,14 +1071,11 @@ for (t in t:start.drags) {
 		out.dir = fileDest)
 	
 	# Extract betas
-	sitevec <- saved.params$site
-
 	g.cols <- which(str_detect(colnames(saved.params), 
 	                           "gam3|repro|sig"))
 	
 	betas <- saved.params[,-g.cols] %>%
-	  ungroup() %>%
-	  select(-site)
+	  ungroup()
 	
 	# Clear environment
 	rm(latent.states, saved.params)
@@ -1088,11 +1091,11 @@ for (t in t:start.drags) {
 	  mu.pr <- rep(0, ncol(betas))
 	  var.pr <- rep(1, ncol(betas))
 	  
-	  q.pr <- matrix(1, ncol=2, nrow=ncol(betas))
-	  r.pr <- matrix(1, ncol=2, nrow=ncol(betas))
+	  # q.pr <- matrix(1, ncol=2, nrow=ncol(betas))
+	  # r.pr <- matrix(1, ncol=2, nrow=ncol(betas))
 	} else{
 	  last.dist <- read_csv(file.path(readDest, "comm_params.csv")) %>%
-	    filter(param %in% c("mu", "tau", "q", "r")) %>%
+	    filter(param %in% c("mu", "tau")) %>% #, "q", "r")) %>%
 	    suppressMessages
 	  
 	  mu.pr <- last.dist %>%
@@ -1107,55 +1110,57 @@ for (t in t:start.drags) {
 	    summarise(var = 1/median(value)) %>%
 	    pull(var)
 	  
-	  q.pr <- last.dist %>%
-	    filter(param == "q") %>%
-	    group_by(coef) %>%
-	    summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
-	              beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
-	    select(-coef) %>%
-	    as.matrix()
-	  
-	  r.pr <- last.dist %>%
-	    filter(param == "r") %>%
-	    group_by(coef) %>%
-	    summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
-	              beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
-	    select(-coef) %>%
-	    as.matrix()
+	  # # Error here: error code 7
+	  # q.pr <- last.dist %>%
+	  #   filter(param == "q") %>%
+	  #   group_by(coef) %>%
+	  #   summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
+	  #             beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
+	  #   select(-coef) %>%
+	  #   as.matrix()
+	  # 
+	  # # produces NaN but still works. MASSIVE rate params
+	  # r.pr <- last.dist %>%
+	  #   filter(param == "r") %>%
+	  #   group_by(coef) %>%
+	  #   summarise(alpha = fitdist(value, 'gamma', lower=c(0,0))$estimate[1],
+	  #             beta = fitdist(value, 'gamma', lower=c(0,0))$estimate[2]) %>%
+	  #   select(-coef) %>%
+	  #   as.matrix()
 	}
 	
 	data2$mu.pr <- mu.pr
 	data2$var.pr <- var.pr
-	data2$q.pr <- q.pr
-	data2$r.pr <- r.pr
+	# data2$q.pr <- q.pr
+	# data2$r.pr <- r.pr
 	
-	nodestats <- cbind(betas, sitevec) %>%
-	  pivot_longer(cols=-sitevec, names_to = "node", values_to = "value") %>%
-	  group_by(sitevec,node) %>%
+	nodestats <- betas %>%
+	  pivot_longer(cols=-siteID, names_to = "node", values_to = "value") %>%
+	  group_by(siteID,node) %>%
 	  summarise(mean = mean(value), tau = 1/var(value)) %>%
 	  suppressMessages()
 	
 	data2$mu.coef <- nodestats %>%
-	  select(sitevec, node, mean) %>%
+	  select(siteID, node, mean) %>%
 	  pivot_wider(names_from = node, values_from = mean) %>%
 	  ungroup() %>%
-	  select(-sitevec)
+	  select(-siteID)
 	
 	data2$tau.coef <- nodestats %>%
-	  select(sitevec, node, tau) %>%
+	  select(siteID, node, tau) %>%
 	  pivot_wider(names_from = node, values_from = tau) %>%
 	  ungroup() %>%
-	  select(-sitevec)
+	  select(-siteID)
 	
-	constants2$n.coef <- ncol(betas)
-	constants2$sites <- length(unique(sitevec))
+	constants2$n.coef <- ncol(betas)-1
+	constants2$sites <- length(unique(sites))
 	
-	parms2 <- c("coef", "coef.tau", "coef.mu", "q", "r")
+	parms2 <- c("coef", "coef.tau", "coef.mu") #, "q", "r")
 	
 	inits2 <- function(){
 	  list(
-	    q.start = rgamma(ncol(betas),1,1),
-	    r.start = rgamma(ncol(betas),1,1),
+	    # q.start = rgamma(ncol(betas),1,1),
+	    # r.start = rgamma(ncol(betas),1,1),
 	    s2.temp = rgamma(ncol(betas),1,1),
 	    coef = matrix(rnorm(ncol(betas)*length(unique(sitevec))),ncol=ncol(betas),
 	                  nrow = length(unique(sitevec)))
@@ -1235,10 +1240,11 @@ for (t in t:start.drags) {
 	
 	# Create separate data frames for coefficients & hyperparameters
 	comm.params <- as.data.frame(comm.df[,which(str_detect(colnames(comm.df),
-	                                                       "coef.mu|coef.tau|q|r"))])
+	                                                       "coef.mu|coef.tau"))])#|q|r"))])
 	
 	param.names <- data.frame(name = colnames(betas), 
-	                          coef = as.character(1:ncol(betas))) 
+	                          coef = as.character(1:ncol(betas))) %>%
+	  filter(name != "siteID")
 	
 	comm.params <- comm.params %>%
 	  pivot_longer(cols = everything(), names_to = "node", values_to = "value") %>%
@@ -1249,7 +1255,7 @@ for (t in t:start.drags) {
 	  rename("coef" = "name")
 	
 	upd.coefs <- as.data.frame(comm.df[,-which(str_detect(colnames(comm.df),
-	                                                     "coef.mu|coef.tau|q|r"))])
+	                                                     "coef.mu|coef.tau"))])#|q|r"))])
 	
 	upd.coefs <- as.data.frame(upd.coefs) %>%
 	  pivot_longer(cols = everything(), names_to = "node", values_to = "value") %>%
@@ -1257,7 +1263,10 @@ for (t in t:start.drags) {
 	         coef = str_extract(node, "([0-9]+)\\]", group = 1)) %>%
 	  left_join(param.names, by = c("coef")) %>%
 	  select(-c(node, coef)) %>%
-	  rename("coef" = "name")
+	  rename("coef" = "name") %>%
+	  mutate(site = as.numeric(site)) %>%
+	  left_join(site.df, by = c("site"="siteno")) %>%
+	  select(-site)
 	  
 	# Save
 	write_csv(comm.params, file.path(fileDest,"comm_params.csv"))

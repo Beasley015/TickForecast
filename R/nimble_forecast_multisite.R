@@ -158,17 +158,17 @@ model.code <- nimbleCode({
 		}
 	}
 
-	# for (t in 2:horizon) {
-	# 	# process error
-	# 	# expected number questing
-	# 	Ex[1:ns, t] <- A[1:ns, 1:ns, t - 1] %*% x[1:ns, t - 1]
-	# 
-	# 	x[1:ns, t] ~
-	# 		dmnorm(mean = Ex[1:ns, t], cholesky = Ochol[1:ns, 1:ns], prec_param = 0)
-	# 
-	# 	for (c in 1:ns) {
-	# 		xind[c, t] ~ dconstraint(x[c, t] >= 0)
-	# 	}
-	# 
-	# }
+	for (t in 2:horizon) {
+		# process error
+		# expected number questing
+		Ex[1:ns, t] <- A[1:ns, 1:ns, t - 1] %*% x[1:ns, t - 1]
+
+		x[1:ns, t] ~
+			dmnorm(mean = Ex[1:ns, t], cholesky = Ochol[1:ns, 1:ns], prec_param = 0)
+
+		for (c in 1:ns) {
+			xind[c, t] ~ dconstraint(x[c, t] >= 0)
+		}
+
+	}
 })

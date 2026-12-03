@@ -1633,7 +1633,19 @@ ambly.vals <- coef.vals %>%
   filter(species == "Amblyomma_americanum")
 
 test <- ambly.vals %>%
-  filter(node == "beta[1]")
+  filter(node == "beta[2]")
+
+ggplot(data = test, aes(x = start.date, y = mean, color = step))+
+  geom_point(position=position_dodge(width=0.75))+
+  geom_errorbar(aes(ymin = lo, ymax = hi),position=position_dodge(width=0.5))+
+  facet_wrap(~siteID)
+
+# Iscap
+iscap.vals <- coef.vals %>%
+  filter(species == "Ixodes_scapularis")
+
+test <- iscap.vals %>%
+  filter(node == "beta[7]")
 
 ggplot(data = test, aes(x = start.date, y = mean, color = step))+
   geom_point(position=position_dodge(width=0.75))+
