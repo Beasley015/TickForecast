@@ -457,7 +457,10 @@ score <- function(df.pred.obs, nmcmc) {
 				group_by(time) %>%
 				pivot_wider(names_from = time, values_from = forecast) %>%
 				as.matrix() %>%
-				t()
+				t() %>%
+			  suppressMessages()
+			
+			ls.predicted <- do.call(rbind, ls.predicted)
 
 			rmse <- function(obs, pred) {
 				if (length(obs) == 1) {
@@ -551,7 +554,9 @@ transfer_analysis <- function(
 	  select(-node) %>%
 	  left_join(ls.tb, by = c("stage"="ls.chr")) %>%
 	  left_join(time.tb, by = c("day"="time.chr")) %>%
-	  select(-c(stage, day)) 
+	  select(-c(stage, day)) %>%
+	  mutate(value = case_when(value < 0 ~ 0,
+	                           TRUE ~ value))
 
 	# Clean up observation data
 	data.site <- observations %>%

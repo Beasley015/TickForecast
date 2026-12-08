@@ -454,11 +454,12 @@ score <- function(df.pred.obs, nmcmc) {
 				select(time, forecast) %>%
 				group_by(time) %>%
 				mutate(iter = rep(1:nmcmc, length.out = n())) %>%
-				pivot_wider(names_from = time, values_from = forecast,
-				            values_fn = mean) %>%
+				pivot_wider(names_from = time, values_from = forecast) %>%
 				select(-iter) %>%
 				as.matrix() %>%
 				t()
+			
+			ls.predicted <- do.call(rbind, ls.predicted)
 			
 			if(any(is.na(rowSums(ls.predicted)))){
 			  bad.rows <- which(is.na(rowSums(ls.predicted)))

@@ -53,7 +53,7 @@ jobs <- data.frame(species = c("Ixodes_scapularis", "Amblyomma_americanum"),
 
 job.num <- as.numeric(Sys.getenv("SGE_TASK_ID"))
 if (is.na(job.num)) {
-  job.num <- 1
+  job.num <- 2
 }
 
 species.job <- jobs$species[job.num] %>%
@@ -498,7 +498,7 @@ for (t in t:start.drags) {
 			# get parameter posterior summary
 			params.stats <- last.params %>%
 			  rename("parameter" = "coef") %>%
-				group_by(parameter, site) %>%
+				group_by(parameter, siteID) %>%
 				summarise(mu = mean(value,na.rm=T), tau = 1 / var(value,na.rm = ))
 
 			# Priors for transitions (priors are constant across sites)
@@ -540,7 +540,8 @@ for (t in t:start.drags) {
 			  arrange(factor(parameter, levels = b.names)) %>%
 			  select(-parameter)
 			
-			pr.beta <- abind(split(betas, ~site), along = 3)[,-1,]
+			pr.beta <- abind(split(betas, ~siteID), along = 3)[,-1,]
+			class(pr.beta) <- "numeric"
 		
 			# Gammas	
 			gam3.vals <- read_csv(file=file.path(readDest, "parameterSamples.csv")) %>%
@@ -567,10 +568,10 @@ for (t in t:start.drags) {
 			
 			gam4.vals <- last.params %>%
 			  filter(str_detect(coef, "gam4")) %>%
-			  group_by(coef, site) %>%
+			  group_by(coef, siteID) %>%
 			  summarise(mu = mean(value), tau = 1/var(value))
 			
-			pr.gam4 <- abind(split(gam4.vals, ~site), along=3)[,-c(1:2),]
+			pr.gam4 <- abind(split(gam4.vals, ~siteID), along=3)[,-c(1:2),]
 			class(pr.gam4) <- "numeric"
 			
 			# expected reproduction
@@ -1086,6 +1087,9 @@ for (t in t:start.drags) {
 	# Create output list
 	data2 <- constants2 <- list()
 	
+	# Create df of site names
+	site.df <- data.frame(siteID = sites, siteno = 1:length(sites))
+	
 	# Priors for comm. distributions
 	if(t == 1){
 	  mu.pr <- rep(0, ncol(betas))
@@ -1162,8 +1166,8 @@ for (t in t:start.drags) {
 	    # q.start = rgamma(ncol(betas),1,1),
 	    # r.start = rgamma(ncol(betas),1,1),
 	    s2.temp = rgamma(ncol(betas),1,1),
-	    coef = matrix(rnorm(ncol(betas)*length(unique(sitevec))),ncol=ncol(betas),
-	                  nrow = length(unique(sitevec)))
+	    coef = matrix(rnorm(ncol(betas)*length(unique(nodestats$siteID))),ncol=ncol(betas),
+	                  nrow = length(unique(nodestats$siteID)))
 	  )
 	}
 
