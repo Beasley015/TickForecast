@@ -459,8 +459,6 @@ score <- function(df.pred.obs, nmcmc) {
 				as.matrix() %>%
 				t()
 			
-			ls.predicted <- do.call(rbind, ls.predicted)
-			
 			if(any(is.na(rowSums(ls.predicted)))){
 			  bad.rows <- which(is.na(rowSums(ls.predicted)))
 			  

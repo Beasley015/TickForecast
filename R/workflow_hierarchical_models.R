@@ -72,7 +72,7 @@ production <- TRUE
 n.iter <- 50000
 # Nmc <- 2000
 horizon <- 365
-update <- F
+update <- T
 phase2.iter <- 10000
 
 # =========================================== #
