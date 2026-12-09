@@ -10,7 +10,7 @@
 #$ -t 1-2
 
 # Specify hard time limit of hours for the job (if you have a short runtime the SCC gives you priority)
-#$ -l h_rt=24:00:00
+#$ -l h_rt=72:00:00
 
 # Assign cores and cores per node
 #$ -pe omp 28 # This assigns a full node (28 cores) for a total of 192G of RAM
