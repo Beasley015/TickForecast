@@ -8,15 +8,17 @@ X Plot-level time series (& check on OSBS for ixodes)
 X PP-RB toy model
 X Plot out parabolas/get covariance for GDD parameters
 X Check Cary post-processing and data intake
+X PP-RB multi-site model
+X Clean up coefficient figs (change significance symbol, do scatterplots by lat/long instead of map)
+X Merge Cary plots on OG figs
+X Re-do plot-level model post-processing and figs
+X Run multi-site model
+X Create a site map as Figure 1
 
 To do:
-- PP-RB multi-site model
-- Clean up coefficient figs (change significance symbol, do scatterplots by lat/long instead of map)
-- Merge Cary plots on OG figs
-- Re-do plot-level model post-processing and figs
+- Multisite model figures
 
 In the distance:
-- Run multi-site model
-- Create a site map as Figure 1
+- Storyboard and figure clean-up
 
 
