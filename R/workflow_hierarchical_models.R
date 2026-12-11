@@ -1038,7 +1038,7 @@ for (t in t:start.drags) {
 	    message("WARNING: Convergence not reached!")
 		  bad.nodes <- which(unlist(gelman.keep) > 1.2)
 		  bad.params <- tibble(node = nodes[bad.nodes],
-		                       Rhat = gelman.keep[[bad.nodes]]) %>%
+		                       Rhat = unlist(gelman.keep[bad.nodes])) %>%
 		      arrange(Rhat)
 			print(tail(bad.params))
 
@@ -1216,6 +1216,7 @@ for (t in t:start.drags) {
 	if(year(fx.start.date)>=2018){
 	  message("Checking convergence...")
 	  nodes <- colnames(comm.df)
+	  nodes <- nodes[str_detect(nodes, "coef.mu|coef.tau")]
 	  gelman.keep <-list()
 	  
 	  for (ff in seq_along(nodes)) {
