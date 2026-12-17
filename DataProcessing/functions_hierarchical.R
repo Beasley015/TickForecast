@@ -461,6 +461,13 @@ score <- function(df.pred.obs, nmcmc) {
 			  suppressMessages()
 			
 			ls.predicted <- do.call(rbind, ls.predicted)
+			
+			if(any(rowSums(is.na(ls.predicted))>0)){
+			  bad.rows <- which(rowSums(is.na(ls.predicted))>0)
+			  
+			  ls.predicted <- ls.predicted[-bad.rows,]
+			  ls.observed <- ls.observed[-bad.rows]
+			}
 
 			rmse <- function(obs, pred) {
 				if (length(obs) == 1) {
@@ -485,18 +492,26 @@ score <- function(df.pred.obs, nmcmc) {
 				return(bayes.p.val)
 			}
 
+			if(exists("bad.rows")){
+			  dates.vec <- unique(ls.subset$time)[-bad.rows]
+			} else{
+			  dates.vec <- unique(ls.subset$time)
+			}
+			
 			scores <- tibble(
-				lifeStage = ls.vec[i],
-				time = unique(ls.subset$time),
-				plotID = obs.plots[p],
-				horizon = as.numeric(unique(ls.subset$time) - start.date),
-				percentBias = scoringutils::bias_sample(ls.observed, ls.predicted),
-				crps = scoringutils::crps_sample(ls.observed, ls.predicted),
-				rmse = rmse(ls.observed, ls.predicted),
-				bayesP = bayes_p(ls.observed, ls.predicted)
+			  lifeStage = ls.vec[i],
+			  time = dates.vec,
+			  plotID = obs.plots[p],
+			  horizon = as.numeric(dates.vec - start.date),
+			  percentBias = scoringutils::bias_sample(ls.observed, ls.predicted),
+			  crps = scoringutils::crps_sample(ls.observed, ls.predicted),
+			  rmse = rmse(ls.observed, ls.predicted),
+			  bayesP = bayes_p(ls.observed, ls.predicted)
 			)
 
 			all.scores <- bind_rows(all.scores, scores)
+			
+			if(exists("bad.rows")){rm("bad.rows")}
 		}
 	}
 	return(all.scores)
